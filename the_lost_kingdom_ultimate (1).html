@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14241d">
+<title>THE LOST KINGDOM — Crónicas de Eldoria</title>
+<style>
+:root{--gold:#e7c77e;--cream:#f5eedc}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--cream);background:radial-gradient(ellipse at top,#34503d 0,#14211b 58%,#0b1210 100%);font-family:Georgia,serif}
+.wrap{width:min(1050px,100%);margin:auto;padding:16px}
+header{text-align:center;margin:4px 0 13px}
+h1{margin:0;color:var(--gold);font-size:clamp(27px,5vw,43px);letter-spacing:5px;text-shadow:0 3px #49351d,0 0 20px #e4bf6b55}
+header p{margin:4px 0;color:#c5d0bd;font:11px Arial;letter-spacing:3px}
+.hud{display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:9px}
+.hud div{background:linear-gradient(135deg,#2d4936,#1a3026);border:1px solid #958052;border-radius:9px;padding:9px 12px;font:13px Arial;box-shadow:0 4px 13px #0004}
+.hud strong{color:#f0d48c}
+#missionBox{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stage{position:relative;border:3px solid #b69a5d;border-radius:13px;overflow:hidden;background:#18251d;box-shadow:0 15px 40px #0008}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;touch-action:none}
+#intro{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(120deg,#08120dc9,#111c16a8)}
+#intro.hidden{display:none}
+.card{width:min(570px,96%);padding:clamp(17px,3vw,27px);background:linear-gradient(145deg,#1d382bfa,#10221cf7);border:1px solid #dfc17c;border-radius:15px;box-shadow:0 14px 45px #000b;text-align:center}
+.crest{font-size:38px}.card h2{font-size:clamp(22px,4vw,30px);color:#f1d58e;margin:7px 0}
+.card p{font:14px/1.55 Arial;color:#e2e7d9;margin:0 0 16px}
+button{font:700 13px Arial;color:#fff5dc;background:linear-gradient(#66834e,#3a5c3d);border:1px solid #e4c981;border-radius:8px;padding:10px 14px;cursor:pointer;box-shadow:0 3px #1b3022;touch-action:manipulation}
+button:hover{filter:brightness(1.12)}button:active{transform:translateY(2px);box-shadow:0 1px #1b3022}
+.primary{font-size:15px;padding:13px 22px;background:linear-gradient(#9c7b3e,#73552d)}
+.dialog{position:absolute;z-index:4;left:50%;bottom:12px;transform:translateX(-50%);width:min(660px,94%);display:none}
+.dialog.show{display:block}.dialog .card{width:100%;text-align:left;padding:14px 17px}.dialog h2{font-size:21px;margin:0 0 5px}.dialog p{font:14px/1.45 Arial;margin:0 0 11px}
+.dialogBtns{display:flex;gap:8px;flex-wrap:wrap}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:11px;color:#cbd5c5;font:12px Arial}
+.pad{display:flex;gap:5px;align-items:center}.pad button{min-width:38px;padding:9px 10px}.attack{background:linear-gradient(#9a5544,#71382e)}
+@media(max-width:620px){.wrap{padding:6px}.hud{grid-template-columns:1fr 1fr}.hud div:first-child{grid-column:1/-1}.hud div{padding:8px;font-size:11px}.controls{font-size:10px}.pad button{min-width:34px;padding:8px}}
+</style></head>
+<body><main class="wrap">
+<header><h1>THE LOST KINGDOM</h1><p>CRÓNICAS DE ELDORIA · AVENTURA MEDIEVAL</p></header>
+<section class="hud">
+<div><strong id="levelName">NIVEL 1</strong> · <span id="placeName">GREENHILL</span></div>
+<div>VIDA: <strong id="life">♥ ♥ ♥</strong></div><div>TESOROS: <strong id="loot">0</strong></div>
+<div id="missionBox"><span>MISIÓN</span><strong id="mission">Habla con el anciano</strong></div>
+</section>
+<div class="stage"><canvas id="game" width="900" height="540"></canvas>
+<div id="intro"><div class="card"><div class="crest">⚔️ 🏰 ⚔️</div><h2>El reino te necesita</h2><p>Hace 300 años, el rey de Eldoria desapareció. Explora cinco regiones, encuentra reliquias, lucha contra criaturas y decide quién merece la corona.</p><button class="primary" id="start" type="button">COMENZAR AVENTURA</button></div></div>
+<div class="dialog" id="dialog"><div class="card"><h2 id="dialogTitle"></h2><p id="dialogText"></p><div class="dialogBtns" id="dialogBtns"></div></div></div>
+</div>
+<div class="controls"><span>WASD / FLECHAS: mover · E: interactuar · ESPACIO o F: atacar</span><div class="pad">
+<button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button><button id="use">E</button><button class="attack" id="hit">⚔</button></div></div>
+</main>
+<script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('game'),g=canvas.getContext('2d'),$=id=>document.getElementById(id);
+const W=900,H=540,enemyTypes=['wolf','skeleton','guardian'];
+let level=0,started=false,paused=true,player={x:75,y:270,speed:3.2,hp:5,invuln:0},keys={},face={x:1,y:0},step=0,attackFx=0,lastAttack=0,dialogLock=false;
+let inventory=[],done=new Set(),enemyState={},lastTime=0;
+const maps=[
+{name:'GREENHILL',bg:'#719c5b',mission:'Habla con el anciano y encuentra el mapa',items:[['elder',270,225,'El anciano'],['map',665,385,'Mapa antiguo']]},
+{name:'DARKWOOD',bg:'#355d3d',mission:'Encuentra los tres cristales del bosque',items:[['crystal1',165,130,'Cristal azul'],['crystal2',450,405,'Cristal verde'],['crystal3',735,145,'Cristal rojo'],['wolf',470,235,'Lobo sombrío']]},
+{name:'CATACUMBAS',bg:'#625344',mission:'Activa los dos sellos antiguos',items:[['seal1',225,145,'Primer sello'],['seal2',690,385,'Segundo sello'],['skeleton',465,255,'Guardián de hueso']]},
+{name:'ELDORIA',bg:'#77765b',mission:'Habla con el capitán y recoge el emblema',items:[['captain',285,225,'Capitán'],['emblem',700,385,'Emblema real']]},
+{name:'PALACIO REAL',bg:'#65574a',mission:'Derrota al guardián y llega al trono',items:[['guardian',465,235,'Guardián final'],['throne',755,270,'Trono']]}
+];
+const walls=[
+[[145,95,110,72],[420,330,125,72],[650,85,110,82]],
+[[110,170,100,110],[300,55,80,100],[560,310,130,90]],
+[[145,280,150,45],[365,90,65,155],[600,285,120,55]],
+[[130,90,130,90],[390,340,135,70],[650,90,115,90]],
+[[180,100,105,75],[390,100,105,75],[600,100,105,75]]
+];
+function cur(){return maps[level]}function has(id){return done.has(id)}
+function objDone(){if(level===0)return has('elder')&&has('map');if(level===1)return ['crystal1','crystal2','crystal3'].every(has);if(level===2)return has('seal1')&&has('seal2');if(level===3)return has('captain')&&has('emblem');return has('guardian')}
+function hud(){ $('levelName').textContent='NIVEL '+(level+1);$('placeName').textContent=cur().name;$('life').textContent='♥ '.repeat(Math.max(0,player.hp))||'SIN VIDA';$('loot').textContent=inventory.length;$('mission').textContent=objDone()?'MISIÓN COMPLETA · BUSCA LA SALIDA':cur().mission; }
+function show(title,text,choices){paused=true;$('dialogTitle').textContent=title;$('dialogText').textContent=text;const box=$('dialogBtns');box.innerHTML='';(choices||[['CONTINUAR',closeDialog]]).forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.type='button';b.addEventListener('click',fn);box.appendChild(b)});$('dialog').classList.add('show')}
+function closeDialog(){$('dialog').classList.remove('show');paused=false}
+function start(){if(started)return;started=true;$('intro').classList.add('hidden');paused=false;hud()}
+$('start').addEventListener('click',start);
+function nearby(){return cur().items.find(o=>Math.hypot(player.x-o[1],player.y-o[2])<52)}
+function interact(){
+ if(!started||paused)return;const o=nearby();if(!o){if(player.x>850){nextLevel();return;}return;}
+ const id=o[0],name=o[3];if(has(id))return;
+ if(id==='elder'){done.add(id);inventory.push('Consejo');show('EL ANCIANO','El rey no murió. Encuentra las reliquias antiguas y descubre qué ocurrió.')}
+ else if(id==='map'){if(!has('elder')){show('MAPA ANTIGUO','Habla primero con el anciano.');return;}done.add(id);inventory.push('Mapa');show('MAPA CONSEGUIDO','El mapa señala el camino a Darkwood.')}
+ else if(id.startsWith('crystal')){done.add(id);inventory.push('Cristal');show('CRISTAL CONSEGUIDO','Has encontrado una reliquia mágica.')}
+ else if(id.startsWith('seal')){done.add(id);inventory.push('Sello');show('SELLO ACTIVADO','Una luz azul recorre las catacumbas.')}
+ else if(id==='captain'){done.add(id);show('EL CAPITÁN','Toma el emblema real. Te abrirá las puertas del palacio.')}
+ else if(id==='emblem'){if(!has('captain')){show('EMBLEMA','Habla primero con el capitán.');return;}done.add(id);inventory.push('Emblema');show('EMBLEMA CONSEGUIDO','La guardia te reconoce como aliado.')}
+ else if(enemyTypes.includes(id)){show(name,'¡Te está acechando! Acércate y pulsa ESPACIO o F para atacar.')}
+ else if(id==='throne'){if(!has('guardian')){show('EL TRONO','El guardián aún protege la sala.');return;}finalChoice();return;}
+ hud();
+}
+function nextLevel(){if(!objDone()){show('SALIDA CERRADA','Completa el objetivo antes de abandonar la región.');return;}if(level>=4)return;level++;player.x=75;player.y=270;enemyState={};hud();show('NIVEL '+(level+1)+' · '+cur().name,cur().mission+'. Explora la región y busca los objetos.')}
+function ending(t,m){show('FINAL: '+t,m,[['VOLVER A JUGAR',()=>location.reload()]])}
+function finalChoice(){show('EL ANTIGUO REY','Tras el trono encuentras al rey desaparecido. Está vivo. ¿Qué destino elegirás para Eldoria?',[
+['LIBERAR AL REY',()=>ending('HÉROE DE ELDORIA','Liberaste al rey y devolviste la paz.')],
+['SER UN REY JUSTO',()=>ending('EL NUEVO REY','Aceptaste la corona y uniste las tierras.')],
+['GOBERNAR CON MIEDO',()=>ending('REY TIRANO','Tomaste el poder y Eldoria vivió bajo tu sombra.')],
+['UNIRTE AL TRAIDOR',()=>ending('EL TRAIDOR','Entregaste el reino a los conspiradores.')],
+['ABANDONAR ELDORIA',()=>ending('EL EXILIADO','Rechazaste la corona y partiste lejos.')],
+['DESCUBRIR LA VERDAD',()=>{if(inventory.includes('Mapa')&&inventory.includes('Cristal')&&inventory.includes('Sello'))ending('FINAL SECRETO','Las reliquias revelan el sacrificio del antiguo rey y rompen la maldición.');else show('FALTAN PISTAS','Necesitas el mapa, un cristal y un sello.');}]
+])}
+function enemyStats(id){return id==='wolf'?{hp:2,speed:1.15,range:27,damage:1,interval:1050}:{hp:id==='skeleton'?3:6,speed:id==='skeleton'?.8:.65,range:32,damage:1,interval:id==='guardian'?900:1250}}
+function enemyData(id,x,y){if(!enemyState[id]){const s=enemyStats(id);enemyState[id]={x,y,hp:s.hp,max:s.hp,attackWait:350,flash:0,hitCooldown:0};}return enemyState[id]}
+function attack(){
+ if(!started||paused||performance.now()-lastAttack<380)return;lastAttack=performance.now();attackFx=12;
+ let target=null,best=70;
+ for(const o of cur().items){if(!enemyTypes.includes(o[0])||has(o[0]))continue;const d=Math.hypot(player.x-o[1],player.y-o[2]);if(d<best){best=d;target=o}}
+ if(!target)return;
+ const e=enemyData(target[0],target[1],target[2]);e.hp--;e.flash=12;
+ if(e.hp<=0){done.add(target[0]);hud();show('¡VICTORIA!',target[3]+' ha sido derrotado.');}
+}
+function blocked(x,y){if(x<35||x>865||y<35||y>505)return true;return walls[level].some(w=>x+11>w[0]&&x-11<w[0]+w[2]&&y+11>w[1]&&y-11<w[1]+w[3])}
+function enemyUpdate(dt){
+ for(const o of cur().items){const id=o[0];if(!enemyTypes.includes(id)||has(id))continue;const e=enemyData(id,o[1],o[2]),s=enemyStats(id);e.attackWait-=dt;if(e.hitCooldown>0)e.hitCooldown-=dt;if(e.flash>0)e.flash--;
+ const dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy);
+ if(d<235&&d>45){const nx=e.x+dx/d*s.speed*(dt/16.67),ny=e.y+dy/d*s.speed*(dt/16.67);if(!blocked(nx,e.y))e.x=nx;if(!blocked(e.x,ny))e.y=ny;}
+ if(d<s.range+12&&e.attackWait<=0&&player.invuln<=0){player.hp=Math.max(0,player.hp-s.damage);player.invuln=850;e.attackWait=s.interval;hud();if(player.hp<=0){show('HAS CAÍDO EN COMBATE','Las criaturas de Eldoria te han vencido. Inténtalo de nuevo.',[['REINTENTAR',()=>location.reload()]]);return;}}
+ }
+}
+function update(dt){if(paused)return;let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);if(dx&&dy){dx*=.707;dy*=.707;}if(dx||dy){face={x:dx,y:dy};step+=.22;if(!blocked(player.x+dx*player.speed,player.y))player.x+=dx*player.speed;if(!blocked(player.x,player.y+dy*player.speed))player.y+=dy*player.speed;}
+ if(player.invuln>0)player.invuln-=dt;if(attackFx>0)attackFx--;enemyUpdate(dt)}
+function roundRect(x,y,w,h,r,fill,stroke){g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=2;g.stroke()}}
+function drawHero(x,y,type='hero'){const p=type==='elder'?['#654b80','#d6b28d','#eee6d2']:type==='captain'?['#3d765a','#c48c60','#d8c17a']:type==='king'?['#70416b','#d5ad86','#e9c66f']:['#315f91','#c58c5d','#e7c77e'];g.save();g.translate(x,y+(type==='hero'?Math.sin(step)*2:0));g.fillStyle='#0006';g.beginPath();g.ellipse(0,14,14,5,0,0,Math.PI*2);g.fill();g.fillStyle=p[0];g.fillRect(-11,-4,22,22);g.fillRect(-15,-1,4,14);g.fillRect(11,-1,4,14);g.fillStyle=p[1];g.fillRect(-8,-24,16,20);g.fillStyle='#2c241e';g.fillRect(-5,-17,2,3);g.fillRect(4,-17,2,3);g.fillStyle=p[2];g.fillRect(-11,1,22,3);if(type==='hero'){g.fillStyle='#70492f';g.fillRect(-10,-28,20,8);g.fillRect(-11,-22,4,7)}if(type==='elder'){g.fillStyle='#eee6d2';g.fillRect(-10,-28,20,8);g.fillRect(-12,-22,4,14);g.fillRect(8,-22,4,14);g.fillStyle='#8b6b45';g.fillRect(16,-3,3,37)}if(type==='captain'){g.fillStyle='#adb8ad';g.fillRect(-12,-27,24,7);g.fillStyle=p[2];g.fillRect(-3,-3,6,10)}if(type==='king'){g.fillStyle=p[2];g.fillRect(-10,-35,5,11);g.fillRect(-3,-39,6,15);g.fillRect(6,-35,5,11)}if(type==='hero'&&attackFx>0){g.strokeStyle='#fff0ad';g.lineWidth=5;g.beginPath();g.arc(22*face.x,22*face.y,22,-.9,.9);g.stroke();g.strokeStyle='#edf1f4';g.lineWidth=3;g.beginPath();g.moveTo(8*face.x,8*face.y);g.lineTo(38*face.x,38*face.y);g.stroke()}g.restore()}
+function drawEnemy(id,x,y,e){g.save();g.translate(x,y);if(e&&e.flash>0)g.globalAlpha=.45;g.fillStyle='#0006';g.beginPath();g.ellipse(0,14,id==='guardian'?25:19,6,0,0,Math.PI*2);g.fill();if(id==='wolf'){g.fillStyle='#58646a';g.fillRect(-17,-8,32,17);g.fillRect(8,-19,17,18);g.fillRect(9,-25,6,9);g.fillRect(20,-25,6,9);g.fillRect(-12,7,6,11);g.fillRect(8,7,6,11);g.fillStyle='#f0c76e';g.fillRect(20,-13,3,3)}else if(id==='skeleton'){g.fillStyle='#d8cfb4';g.fillRect(-10,-22,20,19);g.fillRect(-14,-2,28,20);g.fillStyle='#28231e';g.fillRect(-6,-16,4,5);g.fillRect(3,-16,4,5);g.fillStyle='#76634b';g.fillRect(-12,3,24,3);g.fillRect(-12,11,24,3)}else{g.fillStyle='#853e35';g.fillRect(-20,-15,40,34);g.fillRect(-25,-7,9,25);g.fillRect(16,-7,9,25);g.fillRect(-16,-30,32,17);g.fillStyle='#f2bd67';g.fillRect(-9,-24,5,5);g.fillRect(5,-24,5,5);g.fillStyle='#d3a15c';g.fillRect(-17,-38,6,12);g.fillRect(11,-38,6,12)}g.restore();if(e){g.fillStyle='#1b1714';g.fillRect(x-20,y-44,40,5);g.fillStyle='#d85a4e';g.fillRect(x-20,y-44,40*e.hp/e.max,5)}}
+function drawWorld(){g.fillStyle=cur().bg;g.fillRect(0,0,W,H);for(let y=0;y<H;y+=36)for(let x=0;x<W;x+=36){g.fillStyle=((x/36+y/36)%2?'#ffffff08':'#00000008');g.fillRect(x,y,36,36)}for(let i=0;i<24;i++){const x=(i*149+37)%850+20,y=(i*97+51)%490+25;if(level<2){g.fillStyle=level===1?'#24432e':'#4e7e43';g.beginPath();g.arc(x,y,12,0,7);g.fill();g.fillStyle='#9bb76b';g.fillRect(x-2,y+5,4,12)}else{g.fillStyle='#9c8d70';g.fillRect(x,y,17,8);g.fillStyle='#675c4c';g.fillRect(x+2,y-4,13,5)}}walls[level].forEach(w=>roundRect(w[0],w[1],w[2],w[3],7,level===2?'#39352f':'#4d4b3b','#aa9461'));roundRect(862,215,27,100,5,objDone()?'#d9b65d':'#55584b','#e0c77e');g.fillStyle='#17211d';g.fillRect(868,226,15,78);g.fillStyle='#fff0c0';g.font='bold 11px Arial';g.textAlign='right';g.fillText(objDone()?'SALIDA':'CERRADA',850,204);
+ cur().items.forEach(o=>{const id=o[0];if(has(id))return;const x=o[1],y=o[2];g.fillStyle='#f2d67b30';g.beginPath();g.arc(x,y,29,0,7);g.fill();if(id==='elder'||id==='captain'||id==='throne')drawHero(x,y,id==='throne'?'king':id);else if(enemyTypes.includes(id))drawEnemy(id,(enemyState[id]||{}).x??x,(enemyState[id]||{}).y??y,enemyState[id]);else{g.font='30px Arial';g.textAlign='center';g.fillStyle='#f5df9a';g.fillText(id.startsWith('crystal')?'◆':id.startsWith('seal')?'✧':id==='map'?'▤':'✦',x,y+10)}g.fillStyle='#fff4d5';g.font='12px Arial';g.textAlign='center';g.fillText(o[3],x,y+37)});
+ drawHero(player.x,player.y);if(player.invuln>0&&Math.floor(player.invuln/90)%2===0){g.fillStyle='#ffffff55';g.beginPath();g.arc(player.x,player.y-5,25,0,7);g.fill()}const n=nearby();if(started&&!paused&&n){roundRect(player.x-48,player.y-56,96,22,7,'#12231ddd','#d0b36d');g.fillStyle='#fff0c7';g.font='bold 12px Arial';g.textAlign='center';g.fillText('E · '+n[3],player.x,player.y-41)}}
+function loop(now){const dt=Math.min(34,now-(lastTime||now));lastTime=now;update(dt);drawWorld();requestAnimationFrame(loop)}
+window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='w'||k==='arrowup')keys.up=true;if(k==='s'||k==='arrowdown')keys.down=true;if(k==='a'||k==='arrowleft')keys.left=true;if(k==='d'||k==='arrowright')keys.right=true;if(k==='e')interact();if(k===' '||k==='f')attack()});
+window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k==='w'||k==='arrowup')keys.up=false;if(k==='s'||k==='arrowdown')keys.down=false;if(k==='a'||k==='arrowleft')keys.left=false;if(k==='d'||k==='arrowright')keys.right=false});
+window.addEventListener('blur',()=>keys={});
+document.querySelectorAll('[data-dir]').forEach(b=>{const d=b.dataset.dir;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[d]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[d]=false))});
+$('use').addEventListener('click',interact);$('hit').addEventListener('click',attack);hud();requestAnimationFrame(loop);
+})();
+</script></body></html>
